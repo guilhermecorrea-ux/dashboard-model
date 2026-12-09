@@ -172,3 +172,13 @@ Explique que ela só cria as contas e faz login; a configuração você faz.
 > Entre com <e-mail do administrador> (o acesso chega por e-mail, sem senha).
 > Fontes conectadas: …. Atualiza às 6h, 12h, 16h e 20h.
 > Pendências: … (se houver).
+
+---
+
+## Se der erro no login do site ("Failed to fetch" ou "Não consegui falar com o banco de dados")
+O site não alcançou o Supabase. Confira nesta ordem:
+1. **Endereço do banco**: `VITE_SUPABASE_URL` precisa ser `https://<código>.supabase.co` (Project Settings → API → Project URL),
+   não o endereço do painel. No Cloudflare (Git), confira em Settings → Variables and Secrets e publique de novo.
+2. **Projeto ativo**: abra `https://<código>.supabase.co/auth/v1/health` no navegador. Deve responder algo (mesmo um aviso de
+   chave). Se não abrir, o projeto está pausado (o plano gratuito pausa após 7 dias sem uso): reative no painel do Supabase.
+3. **Bloqueio no navegador ou na rede**: tente em janela anônima, sem extensões, ou em outra rede (ex.: 4G do celular).

@@ -10,7 +10,10 @@ export function supabase(): SupabaseClient {
   if (!cliente) {
     const url = import.meta.env.VITE_SUPABASE_URL, chave = import.meta.env.VITE_SUPABASE_ANON_KEY;
     if (!url || !chave) throw new Error("Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY (veja app/.env.exemplo).");
-    cliente = createClient(url, chave, { auth: { persistSession: true, detectSessionInUrl: true } });
+    // Erro comum na instalação: colar o endereço do painel (supabase.com/dashboard/...) em vez do endereço da API.
+    if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(url.trim()))
+      throw new Error(`O endereço do banco está incorreto (${url}). Ele deve ser https://<código-do-projeto>.supabase.co, sem nada depois. Corrija VITE_SUPABASE_URL e publique de novo.`);
+    cliente = createClient(url.trim().replace(/\/$/, ""), chave.trim(), { auth: { persistSession: true, detectSessionInUrl: true } });
   }
   return cliente;
 }
@@ -107,8 +110,13 @@ export const supabaseProvider: DataProvider = {
 
 /** Login sem senha: envia o link mágico por e-mail. */
 export async function enviarLink(email: string) {
-  const { error } = await supabase().auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + window.location.pathname, shouldCreateUser: true } });
-  if (error) throw new Error(error.message);
+  let error: { message: string; status?: number } | null = null;
+  try {
+    ({ error } = await supabase().auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.origin + window.location.pathname, shouldCreateUser: true } }));
+  } catch (e) {
+    error = { message: e instanceof Error ? e.message : String(e) };
+  }
+  if (error) throw new Error(traduzirErro(error));
 }
 
 export async function sessaoAtual(): Promise<{ email: string; perfil: string } | null> {
@@ -120,3 +128,18 @@ export async function sessaoAtual(): Promise<{ email: string; perfil: string } |
 }
 
 export const sair = () => supabase().auth.signOut();
+
+/** Mensagens do Supabase e do navegador em português, com o que fazer. */
+function traduzirErro(e: { message: string; status?: number }): string {
+  const m = e.message.toLowerCase();
+  const host = (() => { try { return new URL(import.meta.env.VITE_SUPABASE_URL).host; } catch { return "o banco"; } })();
+  if (m.includes("failed to fetch") || m.includes("networkerror") || m.includes("load failed"))
+    return `Não consegui falar com o banco de dados (${host}). Pode ser: o projeto no Supabase está pausado ou foi removido, ` +
+      "o endereço do banco está errado na configuração do site, ou um bloqueador de anúncios/rede da empresa está barrando o acesso. " +
+      "Tente numa janela anônima ou em outra rede; se continuar, avise quem instalou o dashboard.";
+  if (m.includes("rate limit") || e.status === 429) return "Muitos pedidos de link em pouco tempo. Espere alguns minutos e tente de novo.";
+  if (m.includes("signups not allowed")) return "Este e-mail não tem acesso. Peça ao administrador do dashboard para liberar.";
+  if (m.includes("invalid") && m.includes("email")) return "E-mail inválido. Confira o endereço digitado.";
+  if (m.includes("redirect")) return "O endereço deste site não está liberado no Supabase (Authentication → URL Configuration).";
+  return `Não foi possível enviar o link: ${e.message}`;
+}
